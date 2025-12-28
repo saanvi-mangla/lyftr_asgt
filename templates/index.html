@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Website Scraper</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            line-height: 1.6;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+        .input-section {
+            background: #f8f9fa;
+            padding: 30px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+        .url-input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 4px;
+            font-size: 16px;
+            margin-bottom: 15px;
+        }
+        .scrape-btn {
+            background: #0066cc;
+            color: white;
+            padding: 12px 30px;
+            border: none;
+            border-radius: 4px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+        .scrape-btn:hover {
+            background: #0052a3;
+        }
+        .scrape-btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #0066cc;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .error {
+            background: #fee;
+            color: #c33;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+            border-left: 4px solid #c33;
+        }
+        .success {
+            background: #efe;
+            color: #363;
+            padding: 15px;
+            border-radius: 4px;
+            margin: 15px 0;
+            border-left: 4px solid #363;
+        }
+        .results {
+            display: none;
+            margin-top: 30px;
+        }
+        .download-btn {
+            background: #28a745;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-bottom: 20px;
+        }
+        .download-btn:hover {
+            background: #218838;
+        }
+        .sections {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .section-item {
+            border-bottom: 1px solid #eee;
+        }
+        .section-item:last-child {
+            border-bottom: none;
+        }
+        .section-header {
+            background: #f8f9fa;
+            padding: 15px;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .section-header:hover {
+            background: #e9ecef;
+        }
+        .section-title {
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+        .section-type {
+            color: #666;
+            font-size: 14px;
+        }
+        .section-content {
+            display: none;
+            padding: 20px;
+            background: white;
+        }
+        .section-content.expanded {
+            display: block;
+        }
+        .json-view {
+            background: #f8f8f8;
+            padding: 15px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+        }
+        .expand-icon {
+            transition: transform 0.2s;
+        }
+        .expand-icon.rotated {
+            transform: rotate(90deg);
+        }
+        .meta-info {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+        .interactions-info {
+            background: #fff3cd;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🕸️ Universal Website Scraper</h1>
+        <p>Enter a URL to scrape and analyze its content structure</p>
+    </div>
+
+    <div class="input-section">
+        <input 
+            type="url" 
+            id="urlInput" 
+            class="url-input" 
+            placeholder="https://example.com" 
+            required
+        >
+        <button id="scrapeBtn" class="scrape-btn">Scrape Website</button>
+        
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <span>Scraping website... This may take a few moments</span>
+        </div>
+        
+        <div id="messages"></div>
+    </div>
+
+    <div class="results" id="results">
+        <button id="downloadBtn" class="download-btn">📥 Download JSON</button>
+        
+        <div class="meta-info" id="metaInfo"></div>
+        <div class="interactions-info" id="interactionsInfo"></div>
+        
+        <h3>Sections Found:</h3>
+        <div class="sections" id="sections"></div>
+    </div>
+
+    <script>
+        let currentResult = null;
+
+        document.getElementById('scrapeBtn').addEventListener('click', async () => {
+            const url = document.getElementById('urlInput').value;
+            if (!url) {
+                showMessage('Please enter a URL', 'error');
+                return;
+            }
+
+            const btn = document.getElementById('scrapeBtn');
+            const loading = document.getElementById('loading');
+            const messages = document.getElementById('messages');
+            const results = document.getElementById('results');
+
+            // Reset UI
+            btn.disabled = true;
+            loading.style.display = 'block';
+            messages.innerHTML = '';
+            results.style.display = 'none';
+
+            try {
+                const response = await fetch('/scrape', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ url: url })
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.detail || 'Scraping failed');
+                }
+
+                currentResult = data.result;
+                displayResults(data.result);
+                showMessage('Scraping completed successfully!', 'success');
+
+            } catch (error) {
+                showMessage(`Error: ${error.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                loading.style.display = 'none';
+            }
+        });
+
+        document.getElementById('downloadBtn').addEventListener('click', () => {
+            if (!currentResult) return;
+
+            const dataStr = JSON.stringify(currentResult, null, 2);
+            const dataBlob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(dataBlob);
+            
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `scrape-${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        });
+
+        function showMessage(message, type) {
+            const messages = document.getElementById('messages');
+            messages.innerHTML = `<div class="${type}">${message}</div>`;
+        }
+
+        function displayResults(result) {
+            // Meta information
+            const metaInfo = document.getElementById('metaInfo');
+            metaInfo.innerHTML = `
+                <h3>Page Information</h3>
+                <p><strong>Title:</strong> ${result.meta.title || 'N/A'}</p>
+                <p><strong>Description:</strong> ${result.meta.description || 'N/A'}</p>
+                <p><strong>Language:</strong> ${result.meta.language}</p>
+                <p><strong>Canonical:</strong> ${result.meta.canonical || 'N/A'}</p>
+                <p><strong>Scraped At:</strong> ${new Date(result.scrapedAt).toLocaleString()}</p>
+            `;
+
+            // Interactions information
+            const interactionsInfo = document.getElementById('interactionsInfo');
+            interactionsInfo.innerHTML = `
+                <h3>Scraping Interactions</h3>
+                <p><strong>Clicks Performed:</strong> ${result.interactions.clicks.length} (${result.interactions.clicks.join(', ') || 'None'})</p>
+                <p><strong>Scroll Actions:</strong> ${result.interactions.scrolls}</p>
+                <p><strong>Pages Visited:</strong> ${result.interactions.pages.length}</p>
+                ${result.errors.length > 0 ? `<p><strong>Errors:</strong> ${result.errors.map(e => e.message).join(', ')}</p>` : ''}
+            `;
+
+            // Sections
+            const sectionsContainer = document.getElementById('sections');
+            sectionsContainer.innerHTML = '';
+
+            result.sections.forEach((section, index) => {
+                const sectionDiv = document.createElement('div');
+                sectionDiv.className = 'section-item';
+                sectionDiv.innerHTML = `
+                    <div class="section-header" onclick="toggleSection(${index})">
+                        <div>
+                            <div class="section-title">${section.label}</div>
+                            <div class="section-type">Type: ${section.type} | ID: ${section.id}</div>
+                        </div>
+                        <span class="expand-icon" id="icon-${index}">▶</span>
+                    </div>
+                    <div class="section-content" id="content-${index}">
+                        <h4>Content Summary</h4>
+                        <p><strong>Headings:</strong> ${section.content.headings.length} (${section.content.headings.slice(0, 3).join(', ')}${section.content.headings.length > 3 ? '...' : ''})</p>
+                        <p><strong>Text Length:</strong> ${section.content.text.length} characters</p>
+                        <p><strong>Links:</strong> ${section.content.links.length}</p>
+                        <p><strong>Images:</strong> ${section.content.images.length}</p>
+                        <p><strong>Lists:</strong> ${section.content.lists.length}</p>
+                        <p><strong>Tables:</strong> ${section.content.tables.length}</p>
+                        
+                        <h4>Full Section JSON</h4>
+                        <div class="json-view">${JSON.stringify(section, null, 2)}</div>
+                    </div>
+                `;
+                sectionsContainer.appendChild(sectionDiv);
+            });
+
+            document.getElementById('results').style.display = 'block';
+        }
+
+        function toggleSection(index) {
+            const content = document.getElementById(`content-${index}`);
+            const icon = document.getElementById(`icon-${index}`);
+            
+            if (content.classList.contains('expanded')) {
+                content.classList.remove('expanded');
+                icon.classList.remove('rotated');
+            } else {
+                content.classList.add('expanded');
+                icon.classList.add('rotated');
+            }
+        }
+
+        // Allow Enter key to trigger scraping
+        document.getElementById('urlInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                document.getElementById('scrapeBtn').click();
+            }
+        });
+    </script>
+</body>
+</html>
